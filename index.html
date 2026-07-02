@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="A premium peer-to-peer WebRTC video calling application featuring Google Authentication, screen sharing, and real-time chat.">
+    <title>NexusCall - Premium WebRTC Video Calling</title>
+    <!-- Google Fonts: Outfit & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="style.css">
+    <!-- Google Identity Services (Auth) -->
+    <script src="https://accounts.google.com/gsi/client" defer></script>
+    <!-- PeerJS (WebRTC Signaling wrapper) -->
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+    <!-- Background Canvas for Interactive Particles -->
+    <canvas id="particle-canvas"></canvas>
+
+    <!-- App Container -->
+    <main id="app-container">
+        
+        <!-- 1. LOGIN SCREEN -->
+        <section id="login-screen" class="view active">
+            <div class="glass-card login-card">
+                <header class="logo-area">
+                    <div class="logo-icon">
+                        <i class="fa-solid fa-circle-nodes"></i>
+                    </div>
+                    <h1>NexusCall</h1>
+                    <p class="subtitle">Secure Peer-to-Peer Video Calling</p>
+                </header>
+
+                <div class="auth-tabs">
+                    <button class="tab-btn active" id="btn-tab-google" onclick="switchLoginTab('google')">Google Sign-In</button>
+                    <button class="tab-btn" id="btn-tab-dev" onclick="switchLoginTab('dev')">Developer Login</button>
+                </div>
+
+                <!-- Google Auth Tab Content -->
+                <div id="auth-google-content" class="tab-content active">
+                    <div class="client-id-config">
+                        <label for="google-client-id">Google Client ID</label>
+                        <div class="input-with-icon">
+                            <i class="fa-solid fa-key"></i>
+                            <input type="text" id="google-client-id" placeholder="Paste your Google Client ID here..." />
+                        </div>
+                        <p class="help-text">Configure this Client ID in your Google Cloud Console for <code>http://localhost:8000</code></p>
+                        <button class="btn btn-secondary btn-sm" id="btn-save-client-id" onclick="saveClientId()">Apply Client ID</button>
+                    </div>
+
+                    <div class="divider">
+                        <span>or Sign In</span>
+                    </div>
+
+                    <div class="google-btn-wrapper">
+                        <!-- Google Sign In Button Container -->
+                        <div id="google-signin-btn"></div>
+                        <p class="error-msg" id="google-auth-error"></p>
+                    </div>
+                </div>
+
+                <!-- Developer Auth Tab Content -->
+                <div id="auth-dev-content" class="tab-content">
+                    <p class="tab-desc">Log in with a mock account to test calling between tabs locally.</p>
+                    <form id="dev-login-form" onsubmit="handleDevLogin(event)">
+                        <div class="form-group">
+                            <label for="dev-email">Test Email Address</label>
+                            <div class="input-with-icon">
+                                <i class="fa-solid fa-envelope"></i>
+                                <input type="email" id="dev-email" placeholder="e.g., alice@gmail.com" required>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="dev-name">Display Name</label>
+                            <div class="input-with-icon">
+                                <i class="fa-solid fa-user"></i>
+                                <input type="text" id="dev-name" placeholder="e.g., Alice" required>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-block">
+                            <i class="fa-solid fa-right-to-bracket"></i> Login as Developer
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. DASHBOARD SCREEN -->
+        <section id="dashboard-screen" class="view">
+            <!-- Header bar -->
+            <header class="dashboard-header">
+                <div class="brand">
+                    <i class="fa-solid fa-circle-nodes"></i>
+                    <h2>NexusCall</h2>
+                </div>
+                <div class="user-profile">
+                    <img id="user-avatar" src="" alt="Profile picture" class="profile-pic">
+                    <div class="user-info-text">
+                        <span id="user-display-name" class="user-name">User Name</span>
+                        <span id="user-email-text" class="user-email">user@email.com</span>
+                    </div>
+                    <button class="btn-icon log-out-btn" onclick="handleLogout()" title="Sign Out">
+                        <i class="fa-solid fa-power-off"></i>
+                    </button>
+                </div>
+            </header>
+
+            <div class="dashboard-grid">
+                <!-- Left panel: Initiate call -->
+                <div class="dashboard-panel">
+                    <div class="glass-card main-panel-card">
+                        <h3>Start a Connection</h3>
+                        <p class="panel-desc">Enter another registered user's email address to establish a secure peer-to-peer call.</p>
+
+                        <!-- Share your address -->
+                        <div class="address-share-card">
+                            <span class="label">Your Call Address:</span>
+                            <div class="address-copy-wrapper">
+                                <span id="my-peer-email" class="my-email-val">loading...</span>
+                                <button class="btn-copy" onclick="copyMyAddress()" title="Copy Call Address">
+                                    <i id="copy-icon" class="fa-regular fa-copy"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Trigger Call Form -->
+                        <form id="call-initiate-form" onsubmit="startOutgoingCall(event)">
+                            <div class="form-group">
+                                <label for="peer-email-input">Recipient's Email Address</label>
+                                <div class="input-with-icon">
+                                    <i class="fa-solid fa-at"></i>
+                                    <input type="email" id="peer-email-input" placeholder="e.g., bob@gmail.com" required>
+                                </div>
+                            </div>
+
+                            <div class="media-preview-box">
+                                <video id="local-preview" autoplay playsinline muted></video>
+                                <div class="preview-overlay">
+                                    <span class="badge"><i class="fa-solid fa-camera"></i> Live Preview</span>
+                                </div>
+                            </div>
+
+                            <div class="call-actions-row">
+                                <button type="submit" class="btn btn-primary call-btn">
+                                    <i class="fa-solid fa-video"></i> Call Peer
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Right panel: Quick Guide & Status -->
+                <div class="dashboard-panel">
+                    <div class="glass-card status-panel-card">
+                        <h3>Connection Status</h3>
+                        <div class="status-indicator">
+                            <span class="status-dot green pulse" id="peer-status-dot"></span>
+                            <span class="status-label" id="peer-status-text">Connected to Signaling Service</span>
+                        </div>
+
+                        <div class="info-block">
+                            <h4><i class="fa-solid fa-shield-halved"></i> Security & Signaling</h4>
+                            <p>All video, audio, and chat communications travel securely directly between your browser and the recipient (Peer-to-Peer). We utilize STUN servers to resolve connection barriers.</p>
+                        </div>
+
+                        <div class="info-block">
+                            <h4><i class="fa-solid fa-circle-question"></i> How to Call:</h4>
+                            <ol class="step-list">
+                                <li>Ensure the other user is also logged in.</li>
+                                <li>Type their Google/Developer email in the box.</li>
+                                <li>Click **Call Peer** to start a connection.</li>
+                            </ol>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. CALL SCREEN -->
+        <section id="call-screen" class="view">
+            <!-- Fullscreen remote video -->
+            <div class="video-container">
+                <video id="remote-video" autoplay playsinline></video>
+                
+                <!-- Local video (floating PIP card) -->
+                <div class="local-video-pip" id="local-video-wrapper">
+                    <video id="local-video" autoplay playsinline muted></video>
+                    <div class="pip-label">You</div>
+                </div>
+
+                <!-- Remote Caller Avatar & Overlay when remote has video disabled -->
+                <div class="remote-avatar-overlay" id="remote-video-disabled-overlay">
+                    <div class="large-avatar" id="remote-large-avatar">
+                        <i class="fa-solid fa-user"></i>
+                    </div>
+                    <span id="remote-status-indicator">Video Paused</span>
+                </div>
+
+                <!-- Top bar: Connection details -->
+                <div class="call-top-bar">
+                    <div class="peer-identity">
+                        <span class="pulse-indicator"></span>
+                        <h4 id="call-peer-name">Calling User...</h4>
+                        <span id="call-duration" class="timer">00:00</span>
+                    </div>
+                </div>
+
+                <!-- Floating bottom control panel -->
+                <div class="call-controls-wrapper">
+                    <div class="call-controls-bar">
+                        <button class="ctrl-btn" id="btn-toggle-mic" onclick="toggleMic()" title="Toggle Microphone">
+                            <i class="fa-solid fa-microphone"></i>
+                        </button>
+                        <button class="ctrl-btn" id="btn-toggle-camera" onclick="toggleCamera()" title="Toggle Camera">
+                            <i class="fa-solid fa-video"></i>
+                        </button>
+                        <button class="ctrl-btn" id="btn-share-screen" onclick="toggleScreenShare()" title="Share Screen">
+                            <i class="fa-solid fa-desktop"></i>
+                        </button>
+                        <button class="ctrl-btn" id="btn-toggle-chat" onclick="toggleChatPanel()" title="Toggle Text Chat">
+                            <i class="fa-solid fa-comment-dots"></i>
+                            <span class="chat-badge" id="chat-unread-badge"></span>
+                        </button>
+                        <button class="ctrl-btn btn-hangup" onclick="hangUpCall()" title="End Call">
+                            <i class="fa-solid fa-phone-slash"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Slide-out Chat Panel -->
+                <aside class="chat-sidebar" id="call-chat-sidebar">
+                    <div class="chat-header">
+                        <h3><i class="fa-solid fa-comments"></i> Call Chat</h3>
+                        <button class="close-chat-btn" onclick="toggleChatPanel()">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                    
+                    <div class="chat-messages" id="chat-messages-container">
+                        <!-- Chat messages appended dynamically -->
+                    </div>
+
+                    <form class="chat-input-area" id="chat-message-form" onsubmit="sendChatMessage(event)">
+                        <input type="text" id="chat-input-field" placeholder="Type a message..." autocomplete="off">
+                        <button type="submit" class="btn-send-message">
+                            <i class="fa-solid fa-paper-plane"></i>
+                        </button>
+                    </form>
+                </aside>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- INCOMING CALL MODAL -->
+    <div class="modal-backdrop" id="incoming-call-modal">
+        <div class="glass-card incoming-call-card">
+            <div class="incoming-ring">
+                <i class="fa-solid fa-phone-volume"></i>
+            </div>
+            <h2>Incoming Call</h2>
+            <div class="caller-profile">
+                <img id="caller-avatar" src="" alt="Caller picture" class="profile-pic large">
+                <h3 id="caller-name">User Name</h3>
+                <span id="caller-email">user@email.com</span>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-success btn-accept" onclick="acceptIncomingCall()">
+                    <i class="fa-solid fa-phone"></i> Accept
+                </button>
+                <button class="btn btn-danger btn-decline" onclick="declineIncomingCall()">
+                    <i class="fa-solid fa-phone-slash"></i> Decline
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- NOTIFICATION POPUP -->
+    <div class="notification-toast" id="notification-toast">
+        <i id="toast-icon" class="fa-solid fa-circle-info"></i>
+        <span id="toast-message">Notification message here</span>
+    </div>
+
+    <!-- Script Entrypoint -->
+    <script src="app.js"></script>
+</body>
+</html>
